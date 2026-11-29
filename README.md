@@ -1,6 +1,6 @@
 # gluon
 
-[![Energy: A](https://img.shields.io/badge/energy-A-008700)](https://github.com/isene/grade#grades-measured)
+[![Energy class A](https://raw.githubusercontent.com/isene/grade/HEAD/badges/A.svg "Energy class A")](https://github.com/isene/grade#grades-measured)
 
 Mail, calendar, tasks and Claude in one terminal app, part of the
 [Fe₂O₃ suite](https://isene.org/fe2o3/).
