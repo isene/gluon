@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "gluon"
-version = "0.20.63"
+version = "0.20.64"
 dependencies = [
  "deck",
  "fe2o3-crust",

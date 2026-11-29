@@ -2506,6 +2506,13 @@ fn main() {
         // a popup or the editor of Claude's drew over them.
         if tab == HOME {
             let over = claude.app().is_some_and(|c| c.take_overdraw());
+            // A ! command or the editor took the whole terminal, and the
+            // terminal dropped the picture with the screen it left.
+            if over {
+                if let Some(b) = &mut home.bridge {
+                    b.forget();
+                }
+            }
             if home.paint(&mail, &cal, over) {
                 if let Some(c) = claude.app() {
                     c.place_cursor();
