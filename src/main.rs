@@ -659,6 +659,17 @@ const BACK: &[&str] = &["r", "e", "g", "f", "E", "O", "z", "C", "v", "x", "X", "
 /// Claude's answer, chat, and the message's images (V).
 const STAY: &[&str] = &["I", "c", "V"];
 
+/// A key from the mail box at Home that needs none of kastrup's screen:
+/// star, unsee, and X when it opens the browser with no picker. It puts
+/// the message under kastrup's cursor first.
+fn quiet_key(mail: &mut kastrup::app::App, id: i64, key: &str) -> bool {
+    if !matches!(key, "*" | "-" | "u" | "U" | "X") {
+        return false;
+    }
+    mail.goto_message(id, true);
+    key != "X" || mail.browser_opens_at_once()
+}
+
 /// A box at Home: a frame with its title in the top edge and rows inside.
 /// While it has the keys, one row is picked and the keys show in the
 /// bottom edge.
@@ -2333,6 +2344,14 @@ fn main() {
                     _ if !home.full && (!home.claude_keys() || k == "TAB" || k == "S-TAB") => {
                         match home.key(k, &mut claude) {
                             Some(a @ Act::Edit(..)) => (act, next) = (Some(a), Some(TASKS)),
+                            // A key that needs none of kastrup's screen runs
+                            // off screen, so Home does not flicker.
+                            Some(Act::Mail(id, Some(key))) if unseen.run(|| quiet_key(&mut mail, id, &key)) => {
+                                unseen.run(|| {
+                                    mail.after_wait(Some(key));
+                                    mail.leave_message();
+                                });
+                            }
                             Some(a @ (Act::Mail(..) | Act::Compose)) => (act, next) = (Some(a), Some(MAIL)),
                             Some(a @ (Act::Event(..) | Act::Guests(..))) => (act, next) = (Some(a), Some(CALENDAR)),
                             Some(Act::Purge(read, del)) => unseen.run(|| mail.read_and_delete(read, del)),

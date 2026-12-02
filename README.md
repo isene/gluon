@@ -56,7 +56,8 @@ again, and gluon remembers the choice in `~/.gluon/nokeys`:
   `invite_accept` names.
   kastrup's keys for one message work too (r replies, f
   forwards, s files, h snoozes, v lists the attachments, * stars, and so
-  on), and Home comes back when they are done; I, c and V (the images)
+  on), and Home comes back when they are done. *, u and X (the browser)
+  run without leaving Home. I, c and V (the images)
   stay in the Messages tab to show their answer, and Esc comes back. Each row has the colour and icon of its kind,
   as in kastrup. While a mail you send is on its way, the box's title
   says "↑ Sending to …"; then the bar says "Sent to …", or why it
