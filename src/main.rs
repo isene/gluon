@@ -1244,6 +1244,9 @@ struct Home {
     helping: bool,
     /// Events in the agenda with a meeting link, which J opens.
     joinable: HashSet<(i64, i64)>,
+    /// The tasks parked on a meeting in todo.hl's Waiting part, as
+    /// (meeting, row), shown under today's events of that name.
+    parked: Vec<(String, String)>,
     /// The mail box lists the oldest first (i turns it, as in kastrup).
     oldest: bool,
     /// The bridge look (Ctrl+Shift+B), on while ~/.gluon/bridge exists,
@@ -1291,6 +1294,7 @@ impl Home {
             help: Frame::new(" Esc or ? closes "),
             helping: false,
             joinable: HashSet::new(),
+            parked: Vec::new(),
             oldest: false,
             bridge: None,
             bridge_file: home.join(".gluon").join("bridge"),
@@ -1748,6 +1752,16 @@ impl Home {
             self.drafts = drafts;
             self.load_mail(mail);
         }
+        // The tasks first, as the agenda shows the ones parked on a meeting.
+        let mtime = std::fs::metadata(&self.todo).and_then(|m| m.modified()).ok();
+        if force || mtime != self.mtime {
+            self.mtime = mtime;
+            let parked = std::mem::take(&mut self.parked);
+            self.load_tasks();
+            if self.parked != parked {
+                self.load_agenda(cal);
+            }
+        }
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
@@ -1781,11 +1795,6 @@ impl Home {
             let left = tabs + &crust::truncate_ansi(&note, fit);
             let room = cols.saturating_sub(crust::display_width(&left) + crust::display_width(&right));
             drew |= show(&mut self.bar, format!("{left}{}{right}", " ".repeat(room)), force);
-        }
-        let mtime = std::fs::metadata(&self.todo).and_then(|m| m.modified()).ok();
-        if force || mtime != self.mtime {
-            self.mtime = mtime;
-            self.load_tasks();
         }
         // While the mail box has the keys, the picked message takes the
         // place of the agenda and the tasks; with no message, they stay.
@@ -1961,15 +1970,24 @@ impl Home {
     }
 
     /// The coming 30 days, with a rule between one day and the next. An
-    /// event J can join has a green ▶ in front.
+    /// event J can join has a green ▶ in front, and an event today has the
+    /// tasks parked on it under it.
     fn load_agenda(&mut self, cal: &tock::app::App) {
         let b = &mut self.boxes[BOX_AGENDA];
         let w = b.inner();
         let mut rows = Vec::new();
         self.joinable.clear();
+        let tomorrow = at(now(), 24 * 60);
         for a in cal.agenda(UNREAD, w) {
             if a.new_day && !rows.is_empty() {
                 rows.push((None, style::fg(&"─".repeat(w), 237)));
+            }
+            let mut parked = Vec::new();
+            if a.start < tomorrow && !self.parked.is_empty() {
+                let title = crust::strip_ansi(&a.text).to_lowercase();
+                for (_, row) in self.parked.iter().filter(|(m, _)| title.contains(m.as_str())) {
+                    parked.push((None, style::fg(&format!("   ↳ {row}"), 180)));
+                }
             }
             let text = match (a.join, a.text.strip_prefix(' ')) {
                 (true, Some(rest)) => style::fg("▶", 78) + rest,
@@ -1979,6 +1997,7 @@ impl Home {
                 self.joinable.insert((a.id, a.start));
             }
             rows.push((Some((a.id, a.start)), text));
+            rows.extend(parked);
         }
         if rows.is_empty() {
             rows.push((None, style::fg("  Nothing in the next 30 days", 240)));
@@ -1991,6 +2010,7 @@ impl Home {
     /// A line marked for deletion shows a D, in kastrup's dark red.
     fn load_tasks(&mut self) {
         let text = std::fs::read_to_string(&self.todo).unwrap_or_default();
+        self.parked = parked(&text);
         let lines: Vec<&str> = text.lines().collect();
         self.task_del.retain(|n, l| lines.get(n - 1) == Some(&l.as_str()));
         let coloured = highlight::highlight_hyperlist(&text, usize::MAX).replace('\t', "   ");
@@ -2092,6 +2112,28 @@ fn task_copy(lines: &[String], n: i64) -> String {
     let block = task_block(lines, n);
     let d = block.first().map_or(0, |l| depth(l));
     block.iter().map(|l| &l[depth(l).min(d)..]).collect::<Vec<_>>().join("\n")
+}
+
+/// The tasks parked on a meeting under the top line "Waiting" of todo.hl,
+/// as (meeting in lower case, row). A parked line is
+/// `[? who @ meeting] task (since YYYY-MM-DD)`; one with no meeting, or
+/// ticked done, is left out.
+fn parked(text: &str) -> Vec<(String, String)> {
+    let mut waiting = false;
+    let mut out = Vec::new();
+    for l in text.lines() {
+        if depth(l) == 0 && !l.trim().is_empty() {
+            waiting = l.trim() == "Waiting";
+            continue;
+        }
+        let Some((cond, task)) = l.trim().strip_prefix("[? ").and_then(|r| r.split_once(']')) else { continue };
+        let Some((who, meeting)) = cond.split_once(" @ ") else { continue };
+        let task = task.split(" (since ").next().unwrap_or_default().trim();
+        if waiting && !meeting.trim().is_empty() {
+            out.push((meeting.trim().to_lowercase(), format!("{}: {task}", who.trim())));
+        }
+    }
+    out
 }
 
 /// A line of todo.hl as a number, so a tag stays with its text.
@@ -2792,6 +2834,13 @@ mod tests {
         let home: Vec<(&str, usize)> = lanes[1].cards.iter().map(|c| (c.text.as_str(), c.col)).collect();
         assert_eq!(home, [("Paint", 0), ("Bike", 1), ("Milk", 3)]);
         assert_eq!((lanes[2].cards[0].text.as_str(), lanes[2].cards[0].col), ("Ask", 2));
+    }
+
+    #[test]
+    fn a_task_parked_on_a_meeting_is_found_under_waiting_alone() {
+        let todo = "Work\n\t[? Bob @ Standup] Not parked\nWaiting\n\t[? alice@example.com] Send the price (since 2026-12-03)\n\
+                    \t[? Bob @ Weekly Sync] Ask about the cards (since 2026-12-03)\n\n\t[x] [? Bob @ Standup] Done\nHome\n\tPaint";
+        assert_eq!(parked(todo), [("weekly sync".to_string(), "Bob: Ask about the cards".to_string())]);
     }
 
     #[test]

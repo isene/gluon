@@ -192,6 +192,14 @@ column, which rewrites its box. Shift+Up and Shift+Down (or K and J) move
 it to the end of the lane above or below, with the lines under it. `e`
 opens scribe at the picked card.
 
+To park a task on a person or a meeting, put it under a top line `Waiting`:
+
+    [? Bob @ Weekly sync] Ask about the cards (since 2026-12-03)
+
+The person comes first, then ` @ ` and the meeting, if there is one.
+Home shows the line under today's event with that meeting in its title.
+`~/.gluon/sweep.sh` can then look up what the person wrote since that day.
+
 Run gluon instead of kastrup and tock, not beside them: tock's calendar
 opens to one program at a time, and two kastrups would both poll the same
 sources.
