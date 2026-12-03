@@ -639,6 +639,25 @@ impl Claude {
             _ => true,
         }
     }
+
+    /// A new session, as when ~/.gluon/session is empty, for the day's
+    /// first timed sweep: one session kept for weeks makes Claude compact
+    /// it again and again. The bookmark moves to it in keep(), and fleet's
+    /// open items with a copy of their file. deck ends the old Claude and
+    /// gives the terminal back, so the caller draws the screen again.
+    fn renew(&mut self, home: &Path) {
+        let Claude::On(c) = self else { return };
+        let old = c.session_id().to_string();
+        if let Claude::On(c) = std::mem::replace(self, Claude::Failed(String::new())) {
+            deck::app::finish(c);
+        }
+        let _ = std::fs::write(home.join(".gluon/session"), "");
+        *self = Claude::start(home);
+        if let Claude::On(c) = self {
+            let open = home.join(".fleet/open");
+            let _ = std::fs::copy(open.join(&old), open.join(c.session_id()));
+        }
+    }
 }
 
 /// Home's boxes in Tab order; Claude's pane comes after them.
@@ -1048,6 +1067,11 @@ impl Auto {
         due
     }
 
+    /// True when `t`, due now, is the first to run on its day.
+    fn first_today(&self, t: i64) -> bool {
+        self.last < at(t, 0)
+    }
+
     fn done(&mut self, t: i64) {
         self.last = t;
         self.plan();
@@ -1428,9 +1452,11 @@ impl Home {
             let text: String = crust::strip_ansi(&mail.message_text(u.id, 100)).chars().take(1500).collect();
             seen += &format!("\n## kastrup:{}\n{}\n", u.id, text.trim());
         }
-        seen += "\n# Calendar, the coming 30 days\n";
-        for a in cal.agenda(UNREAD, 100) {
-            seen += &format!("{} {}\n", clock(a.start, "%a %F"), crust::strip_ansi(&a.text).trim());
+        // Each event with its id, so Claude needs no tock --agenda to name it.
+        seen += "\n# Calendar, the coming 14 days\n";
+        let end = at(now(), 0) + 14 * 86400;
+        for a in cal.agenda(UNREAD, 100).into_iter().filter(|a| a.start < end) {
+            seen += &format!("tock:{} {} {}\n", a.id, clock(a.start, "%a %F"), crust::strip_ansi(&a.text).trim());
         }
         seen += "\n# Mail I sent 5 to 30 days ago that nothing has answered\n";
         for (id, to, subject, time) in mail.unanswered(5, 30, 10) {
@@ -1438,6 +1464,16 @@ impl Home {
         }
         let tasks: String = std::fs::read_to_string(&self.todo).unwrap_or_default().chars().take(8000).collect();
         seen += &format!("\n# Task list ({})\n{tasks}\n", self.todo.display());
+        // ~/.gluon/sweep.sh, when there is one: the user's own facts, which
+        // would cost Claude a tool call each. It runs here alone, once per
+        // sweep, and gluon waits for it.
+        let script = self.views.with_file_name("sweep.sh");
+        if let Ok(out) = std::process::Command::new(&script).output() {
+            let facts = String::from_utf8_lossy(&out.stdout);
+            if !facts.trim().is_empty() {
+                seen += &format!("\n# Facts from ~/.gluon/sweep.sh\n{}\n", facts.trim());
+            }
+        }
         c.attach("gluon", &seen);
         // ~/.gluon/sweep, when there is one: steps of the user's own for
         // Claude to take before it proposes, such as a search elsewhere.
@@ -2192,6 +2228,21 @@ fn main() {
         let mut act = None;
         // A timed sweep: Ctrl+S by itself, the keys left where they are.
         if let Some(t) = auto.due(now()) {
+            // The day's first starts a fresh session, and the tab in view
+            // is drawn again, since deck took the screen for it.
+            if auto.first_today(t) && claude.app().is_some() {
+                claude.renew(&dir);
+                if let Some(c) = claude.app() {
+                    c.matrix = home.matrix;
+                    c.set_hidden(tab != HOME);
+                }
+                match tab {
+                    MAIL => mail.repaint(),
+                    CALENDAR => cal.repaint(),
+                    TASKS => tasks.repaint(),
+                    _ => home.repaint(&mail, &cal, &mut claude),
+                }
+            }
             auto.done(t);
             let question = if clock(t, "%H").as_str() >= "18" { EVENING } else { ASK };
             if tab == HOME {
@@ -2610,9 +2661,13 @@ mod tests {
         assert_eq!((auto.due(nine - 60), auto.wait(nine - 60)), (None, 60));
         // Asleep from 08:30 to 11:00: the 09:00 one runs on waking, once.
         assert_eq!(auto.due(nine + 7200), Some(nine));
+        // After yesterday's 15:00 it is the day's first: a fresh session.
+        auto.last = at(day - 86400, 900);
+        assert!(auto.first_today(nine));
         auto.done(nine);
         assert_eq!((auto.due(nine + 7200), auto.wait(nine + 7200)), (None, 4 * 3600));
         assert_eq!(auto.due(three), Some(three));
+        assert!(!auto.first_today(three), "15:00 keeps the morning's session");
         auto.done(three);
         // After 15:00 the next is 09:00 tomorrow.
         assert_eq!(auto.wait(three + 60), (at(three + 86400, 540) - three - 60) as u64);

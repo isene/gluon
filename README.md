@@ -97,12 +97,19 @@ days ahead, and has the keys, so you answer "do 1 and 3" or talk them over.
 
 A task goes in todo.hl, an event on the calendar, and an answer in
 kastrup's drafts, which `+` opens; nothing is sent without you. Each press
-adds the unread mail, the agenda and the task list to the session, with
-the mail you sent 5 to 30 days ago that nothing has answered.
+adds the unread mail, the next 14 days of the calendar (each event with its
+`tock:<id>`) and the task list to the session, with the mail you sent 5 to
+30 days ago that nothing has answered.
 
 To look wider, write the steps in `~/.gluon/sweep`, in your own words, and
 each Ctrl+S adds them to the question: a search of your archive for what
 waits on you, say. Without the file, nothing else is asked.
+
+Facts Claude would fetch the same way each time (a search, a database
+query, a folder listing) can go in `~/.gluon/sweep.sh`, an executable
+script. Each Ctrl+S runs it, waits for it, and adds what it prints to
+what Claude gets, which saves Claude a tool call for each. It runs at
+those times alone, never on a timer of its own.
 
 **Ctrl+Shift+S** turns timed ideas on and off, from any tab. While on,
 gluon asks the Ctrl+S question by itself at 09:00, 15:00 and 21:00, and an orange
@@ -148,6 +155,11 @@ Claude Code starts with gluon; an idle one takes about 33 mW, more than
 the rest of gluon. The session's id stays in
 `~/.gluon/session`, so the next start picks up the same conversation, and
 `~/.gluon/CLAUDE.md` tells it where your mail, calendar and tasks are.
+
+The first timed sweep of a day starts a new session, as an empty
+`~/.gluon/session` does, so Claude does not drag weeks of talk through
+compaction after compaction. The #gluon bookmark moves to it, and so do
+fleet's open items for the old one.
 
 `Q` ends gluon from any tab, except while Claude or scribe has the keys;
 in Claude, C-D ends it. Ctrl+L draws Home and Claude again. kastrup and tock no longer quit on `q` inside gluon. At
