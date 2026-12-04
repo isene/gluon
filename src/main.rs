@@ -1174,6 +1174,8 @@ enum Act {
     Guests(i64, i64),
     /// The meeting of an event opened (J), by its id and start.
     Join(i64, i64),
+    /// A mail about an event (r) to its organizer, the guests in Cc.
+    Reply(i64, i64),
     /// The task list in the editor, at a line.
     Edit(i64),
     /// Items in the boxes, by the box, the id and the start: the tagged
@@ -1268,7 +1270,7 @@ impl Home {
             bar: Pane::new(1, 1, 1, 1, 255, 236),
             boxes: [
                 Frame::new(" Enter opens · R/A read · d delete · < clears · t tags · ? keys "),
-                Frame::new(" Enter opens · I guests · J joins ▶ · t tags · y/^Y copies · ? keys "),
+                Frame::new(" Enter opens · I guests · J joins ▶ · r mails · t tags · y/^Y copies · ? keys "),
                 Frame::new(" Enter edits · x done · d/< delete · t tags · y/^Y copies · ? keys "),
             ],
             preview: Frame::new(""),
@@ -1725,6 +1727,7 @@ impl Home {
                             }
                             (BOX_AGENDA, "ENTER") => Some(Act::Event(id, start)),
                             (BOX_AGENDA, "I") => Some(Act::Guests(id, start)),
+                            (BOX_AGENDA, "r") => Some(Act::Reply(id, start)),
                             (BOX_TASKS, "ENTER" | "e") => Some(Act::Edit(id)),
                             _ => None,
                         };
@@ -2065,6 +2068,7 @@ const HELP: &[&str] = &[
     "Agenda and Tasks",
     "J  join the meeting of an event marked ▶",
     "I  the guests of an event: invite, take off",
+    "r  a mail to the organizer of an event, the guests in Cc",
     "x d <  tick a task done; mark it for deletion; delete",
     "e  open the task list in scribe at that line",
     "Anywhere at Home",
@@ -2445,7 +2449,10 @@ fn main() {
                                     mail.leave_message();
                                 });
                             }
-                            Some(a @ (Act::Mail(..) | Act::Compose)) => (act, next) = (Some(a), Some(MAIL)),
+                            Some(Act::Reply(id, start)) if cal.meeting(id, start).is_none() => {
+                                home.note = " Nobody to write to: the event has no organizer or guests".into();
+                            }
+                            Some(a @ (Act::Mail(..) | Act::Compose | Act::Reply(..))) => (act, next) = (Some(a), Some(MAIL)),
                             Some(a @ (Act::Event(..) | Act::Guests(..))) => (act, next) = (Some(a), Some(CALENDAR)),
                             Some(Act::Purge(read, del)) => unseen.run(|| mail.read_and_delete(read, del)),
                             Some(Act::Tag(id, on)) => mail.tag(id, on),
@@ -2560,6 +2567,13 @@ fn main() {
                         // The drafts: kastrup's picker waits for its keys.
                         Some(Act::Compose) => {
                             mail.after_wait(Some("+".into()));
+                            (true, false)
+                        }
+                        // r on a meeting: kastrup's editor, then Home.
+                        Some(Act::Reply(id, start)) => {
+                            if let Some((organizer, guests, title)) = cal.meeting(id, start) {
+                                mail.write_about_meeting(&organizer, &guests, &title);
+                            }
                             (true, false)
                         }
                         _ => (false, false),

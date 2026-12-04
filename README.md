@@ -69,6 +69,9 @@ again, and gluon remembers the choice in `~/.gluon/nokeys`:
   it, as J does in tock.
   I asks for the event's guests alone, in the Calendar tab, and comes
   back Home: a new guest gets the invitation, as after an edit.
+  r writes a mail about the event: to the organizer, with the other
+  guests in Cc, from the address that was invited. On your own meeting
+  the guests go in To.
 - Calendar: a guest can be typed as a name, as in kastrup. One match is
   taken; several are listed by number; none asks for the address.
 - Tasks: Enter opens the task list in scribe at that line, and x ticks
