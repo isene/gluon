@@ -230,7 +230,7 @@ dependencies = [
 
 [[package]]
 name = "deck"
-version = "0.1.85"
+version = "0.1.86"
 dependencies = [
  "fe2o3-crust",
  "fe2o3-glow",
@@ -742,7 +742,7 @@ dependencies = [
 
 [[package]]
 name = "kastrup"
-version = "0.3.132"
+version = "0.3.134"
 dependencies = [
  "base64",
  "fe2o3-crust",
