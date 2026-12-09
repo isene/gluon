@@ -1230,8 +1230,10 @@ struct Home {
     /// kastrup's "↑ Sending to X…" when the mail box was made, if a mail
     /// was on the wire.
     sending: Option<String>,
-    /// kastrup's count of drafts, postponed and scheduled mail.
+    /// kastrup's count of drafts and postponed mail.
     drafts: usize,
+    /// Mail scheduled to go later: shown apart and quiet.
+    later: usize,
     minute: i64,
     mtime: Option<std::time::SystemTime>,
     full: bool,
@@ -1287,6 +1289,7 @@ impl Home {
             sig: None,
             sending: None,
             drafts: 0,
+            later: 0,
             minute: 0,
             mtime: None,
             full: false,
@@ -1748,11 +1751,12 @@ impl Home {
         let sig = mail.db_signature();
         // A mail on the wire, or else one that failed and waits in the drafts.
         let sending = mail.send_note().or_else(|| mail.unsent_note());
-        let drafts = mail.draft_count();
-        if force || self.sig != Some(sig) || sending != self.sending || drafts != self.drafts {
+        let (drafts, later) = (mail.draft_count(), mail.scheduled_count());
+        if force || self.sig != Some(sig) || sending != self.sending || (drafts, later) != (self.drafts, self.later) {
             self.sig = Some(sig);
             self.sending = sending;
             self.drafts = drafts;
+            self.later = later;
             self.load_mail(mail);
         }
         // The tasks first, as the agenda shows the ones parked on a meeting.
@@ -1968,7 +1972,7 @@ impl Home {
         let order = if self.oldest { " · oldest first" } else { "" };
         let sending = self.sending.as_ref().map_or(String::new(), |n| format!(" · {n}"));
         let unread = if list.is_empty() { String::new() } else { format!(" · U {}{more}", list.len()) };
-        b.title = format!(" Messages{unread}{marks}{}{order}{sending} ", drafts_label(self.drafts));
+        b.title = format!(" Messages{unread}{marks}{}{order}{sending}{} ", drafts_label(self.drafts), later_label(self.later));
         b.set_rows(rows);
     }
 
@@ -2671,6 +2675,12 @@ fn drafts_label(n: usize) -> String {
     if n > 0 { format!(" · [{n}]") } else { String::new() }
 }
 
+/// Mail scheduled to go later, last in the title and dimmed: it needs
+/// nothing from the user, so it must not look like a draft to send.
+fn later_label(n: usize) -> String {
+    if n > 0 { style::set_fg(240) + &format!(" · {n} later") } else { String::new() }
+}
+
 /// A note on the bridge look's orange bar: black, whatever colour the
 /// note was given for the plain bar, since green on orange is hard to read.
 fn bar_text(note: &str, fit: usize) -> String {
@@ -2697,6 +2707,8 @@ mod tests {
     fn drafts_show_only_when_there_are_some() {
         assert_eq!(drafts_label(0), "");
         assert_eq!(drafts_label(2), " · [2]");
+        assert_eq!(later_label(0), "");
+        assert_eq!(crust::strip_ansi(&later_label(1)), " · 1 later");
     }
 
     #[test]
