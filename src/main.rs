@@ -856,23 +856,31 @@ impl Frame {
             self.drawn = Some((self.title.clone(), focused));
         }
         self.dirty = false;
+        let text = self.lines(focused);
+        show(&mut self.pane, text.join("\n"), force);
+        true
+    }
+
+    /// The rows in view, as drawn: the picked one on grey when focused.
+    fn lines(&self, focused: bool) -> Vec<String> {
         let w = self.inner();
-        let text: Vec<String> = self.rows.iter().enumerate().skip(self.top).take(self.pane.h as usize)
+        self.rows.iter().enumerate().skip(self.top).take(self.pane.h as usize)
             .map(|(i, (k, t))| {
                 let tagged = k.is_some_and(|k| self.tags.contains(&k));
                 let p = tag_dot(crust::strip_ansi(t), tagged);
                 let pad = " ".repeat(w.saturating_sub(crust::display_width(&p)));
-                if focused && i == self.sel && k.is_some() {
-                    style::styled(&(p + &pad), Some(if tagged { self.tag_colour } else { 255 }), Some(if tagged { 240 } else { 238 }), "")
+                if focused && i == self.sel && k.is_some() && tagged {
+                    style::fb(&(p + &pad), self.tag_colour, 240)
+                } else if focused && i == self.sel && k.is_some() {
+                    // Grey under the picked row, its own colours kept.
+                    style::under_bg(&(t.clone() + &pad), 238)
                 } else if tagged {
                     style::fb(&(p + &pad), self.tag_colour, kastrup::app::TAG_BG)
                 } else {
                     t.clone()
                 }
             })
-            .collect();
-        show(&mut self.pane, text.join("\n"), force);
-        true
+            .collect()
     }
 
     fn frame(&self, focused: bool) {
@@ -2850,6 +2858,19 @@ mod tests {
         let line = style::styled(&pad(" Buy milk", 12), Some(252), Some(234), "");
         assert_eq!(line, "\x1b[38;5;252;48;5;234m Buy milk   \x1b[0m");
         assert_eq!(crust::strip_ansi(&pad(" A long task name", 8)).chars().count(), 8);
+    }
+
+    #[test]
+    fn the_picked_row_keeps_its_colours_on_grey() {
+        let mut f = Frame::new("");
+        f.place(0, 0, 30, 5);
+        f.rows = vec![(Some((1, 1)), style::fg("[2026-12-20]", 46) + " Move")];
+        let row = &f.lines(true)[0];
+        assert!(row.contains(&style::set_bg(238)), "{row:?}");
+        assert!(row.contains(&style::set_fg(46)), "{row:?}");
+        assert_eq!(crust::strip_ansi(row).trim_end(), "[2026-12-20] Move");
+        // Unfocused, the row is drawn as it came.
+        assert_eq!(f.lines(false)[0], f.rows[0].1);
     }
 
     #[test]

@@ -325,7 +325,7 @@ dependencies = [
 
 [[package]]
 name = "fe2o3-crust"
-version = "0.1.83"
+version = "0.1.84"
 dependencies = [
  "crossterm",
  "libc",
@@ -493,7 +493,7 @@ dependencies = [
 
 [[package]]
 name = "gluon"
-version = "0.23.9"
+version = "0.23.10"
 dependencies = [
  "deck",
  "fe2o3-crust",
