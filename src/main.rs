@@ -362,6 +362,7 @@ impl Tasks {
             self.editor(0).repaint();
             return;
         }
+        Crust::begin_frame();
         Crust::clear_screen();
         self.layout();
         self.top.say(&tab_line(TASKS));
@@ -370,6 +371,7 @@ impl Tasks {
             " arrows pick  S-←→ column  S-↑↓ section  e edit  ^B scribe  Ctrl+O next tab  Ctrl+A Home  Q quit",
             245,
         ));
+        Crust::end_frame();
     }
 
     /// The lanes over each other, the columns side by side, and the
@@ -1520,6 +1522,8 @@ impl Home {
             c.set_focus(true);
             return;
         }
+        // One picture: glass showed the cleared screen before Home.
+        Crust::begin_frame();
         Crust::clear_screen();
         if let Some(b) = &mut self.bridge {
             b.forget();
@@ -1535,6 +1539,7 @@ impl Home {
             }
             other => self.claude_off(other),
         }
+        Crust::end_frame();
     }
 
     /// The sidebar parts beside Claude in the bridge look, for deck to
