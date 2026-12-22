@@ -230,7 +230,7 @@ dependencies = [
 
 [[package]]
 name = "deck"
-version = "0.1.94"
+version = "0.1.95"
 dependencies = [
  "fe2o3-crust",
  "fe2o3-glow",
@@ -493,7 +493,7 @@ dependencies = [
 
 [[package]]
 name = "gluon"
-version = "0.23.13"
+version = "0.23.14"
 dependencies = [
  "deck",
  "fe2o3-crust",
